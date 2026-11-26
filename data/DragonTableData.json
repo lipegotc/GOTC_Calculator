@@ -577,6 +577,7 @@
   },
   {
     "Level": 65,
+    "AttackBase": 1804957,
     "Base DVD Attack": 451239,
     "Base DVD Defense": 1.64,
     "Base Health": 2075699,
@@ -586,6 +587,7 @@
   },
   {
     "Level": 66,
+    "AttackBase": 1894569,
     "Base DVD Attack": 473642,
     "Base DVD Defense": 1.65,
     "Base Health": 2178753,
@@ -595,6 +597,7 @@
   },
   {
     "Level": 67,
+    "AttackBase": 1988630,
     "Base DVD Attack": 497158,
     "Base DVD Defense": 1.66,
     "Base Health": 2286927,
@@ -604,6 +607,7 @@
   },
   {
     "Level": 68,
+    "AttackBase": 2087361,
     "Base DVD Attack": 521840,
     "Base DVD Defense": 1.67,
     "Base Health": 2400464,
@@ -613,6 +617,7 @@
   },
   {
     "Level": 69,
+    "AttackBase": 2190993,
     "Base DVD Attack": 547748,
     "Base DVD Defense": 1.68,
     "Base Health": 2519641,

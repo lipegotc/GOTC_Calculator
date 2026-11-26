@@ -794,11 +794,44 @@ def statsComparator(troop_type_json: str, attacker: dict, defender: dict) -> dic
     }
 
 
+# Weights are ordered by Arena weakness: Infantry, Ranged, Cavalry.
+_ARENA_WEAKNESSES = (TroopType.INFANTRY, TroopType.RANGED, TroopType.CAVALRY)
+_ARENA_WEIGHTS = {
+    11: {
+        TroopType.INFANTRY: (1, 5 / 6, 1),
+        TroopType.RANGED: (5 / 6, 5 / 6, 1.2),
+        TroopType.CAVALRY: (5 / 6, 1, 1),
+    },
+    12: {
+        TroopType.INFANTRY: (13 / 12, 3 / 4, 1),
+        TroopType.RANGED: (3 / 4, 5 / 6, 1.3),
+        TroopType.CAVALRY: (5 / 6, 13 / 12, 0.9),
+    },
+}
+ARENA_DRAGON_LEVELS = tuple(range(65, 70))
+
+
+def get_arena_dragon_attack_base(level: int) -> float | None:
+    if level not in ARENA_DRAGON_LEVELS:
+        raise ValueError("Choose a dragon level from 65 to 69.")
+    dragon = load_dragonBaseData().get(level)
+    return getattr(dragon, "attackbase", None)
+
+
+def calc_arena_dragon_attack(base_attack: float, attack_buff: float) -> float:
+    """Apply an in-game percentage bonus to the dragon's AttackBase."""
+    if not math.isfinite(base_attack) or base_attack <= 0:
+        raise ValueError("Dragon AttackBase must be finite and positive.")
+    if not math.isfinite(attack_buff) or attack_buff < 0:
+        raise ValueError("Dragon Attack buff must be finite and nonnegative.")
+    return base_attack * (1 + attack_buff / 100)
+
+
 def _arena_troop_stats(troop_type: TroopType, troop_tier: int):
-    if troop_type not in (TroopType.INFANTRY, TroopType.CAVALRY):
-        raise ValueError("The Arena calculator supports Infantry and Cavalry.")
-    if troop_tier not in (11, 12):
+    if troop_tier not in _ARENA_WEIGHTS:
         raise ValueError("Choose troop tier 11 or 12.")
+    if troop_type not in _ARENA_WEIGHTS[troop_tier]:
+        raise ValueError("Choose Infantry, Ranged, or Cavalry.")
     troop_key = f"{_TROOPTYPE_TO_TROOPKEY_PREFIX[troop_type]}_{troop_tier}"
     troop = load_troopBaseData().get(troop_key)
     if troop is None:
@@ -834,16 +867,21 @@ def calc_arena_damage(
     *,
     troop_tier: int = 12,
 ) -> dict[TroopType, int]:
-    """Estimate Arena damage using the T12 fit and project it for T11."""
+    """Estimate Arena damage using the profile for the selected tier and troop type."""
     troop = _arena_troop_stats(troop_type, troop_tier)
-    weights_by_troop = {
-        TroopType.INFANTRY: (13 / 12, 3 / 4, 1),
-        TroopType.CAVALRY: (5 / 6, 13 / 12, 0.9),
-    }
+    weights = _ARENA_WEIGHTS[troop_tier][troop_type]
     if march_size <= 0:
         raise ValueError("March size must be positive.")
     if any(not math.isfinite(attack) or attack < 0 for attack in (troop_attack, dragon_attack)):
         raise ValueError("Total attack values must be finite and nonnegative.")
+
+    troop_term = march_size**2 * troop_attack
+    dragon_term = march_size * dragon_attack
+    if troop_tier == 11 or troop_type == TroopType.RANGED:
+        return {
+            weakness: math.floor((troop_term + dragon_term) * weight / 1000 + 0.5)
+            for weakness, weight in zip(_ARENA_WEAKNESSES, weights)
+        }
 
     calibration = 1.0
     if troop_type == TroopType.INFANTRY:
@@ -861,17 +899,15 @@ def calc_arena_damage(
     )
     dragon_adjustment = round(2 * range_adjustment + reverse_tier_adjustment, 2)
 
-    # Empirical coefficients from Calcular perdas na Arena. See docs/PROJECT_CONTEXT.md.
+    # Preserve the calibrated T12 Infantry and Cavalry formula.
     scale_per_health = 0.987236527570224 / 1000
-    troop_term = march_size**2 * troop_attack * calibration * troop_factor
-    dragon_term = march_size * dragon_attack
-    weaknesses = (TroopType.INFANTRY, TroopType.RANGED, TroopType.CAVALRY)
+    troop_term = troop_term * calibration * troop_factor
     return {
         weakness: math.floor(
             scale_per_health * (troop_term * weight + dragon_term * (weight + dragon_adjustment))
             + 0.5
         )
-        for weakness, weight in zip(weaknesses, weights_by_troop[troop_type])
+        for weakness, weight in zip(_ARENA_WEAKNESSES, weights)
     }
 
 
