@@ -13,14 +13,13 @@ from models import TroopType
 
 st.set_page_config(page_title="Arena Calculator", layout="wide")
 st.header("Arena Damage Calculator")
-st.info("The Arena Calculator is still under testing and will be updated soon.")
 st.write("Estimate damage against each Arena weakness for a Tier 11 or Tier 12 march.")
 
 numbers = LocalizedNumbers()
 
 
-def attack_buff(label: str, key: str, *, disabled: bool = False) -> float:
-    return numbers.input(label, value=0, key=key, disabled=disabled)
+def attack_buff(label: str, key: str) -> float:
+    return numbers.input(label, value=0, key=key)
 
 
 troop_names = {
@@ -38,6 +37,7 @@ with original_stats:
         )
         troop_tier = st.selectbox("Troop tier", (12, 11))
         march_size = numbers.input("March size", key="arena_march_size", min_value=1, whole=True, value=100_000)
+        st.caption("Total March Size from attacking screen with dragon and buffs applied")
 
     troop_attack_label = f"{troop_names[troop_type]} Attack"
     dragon_troop_attack_label = f"Dragon: {troop_attack_label}"
@@ -46,11 +46,7 @@ with original_stats:
 
     with st.container(border=True):
         st.subheader("Stats from Profile Stats Panel")
-        report_attack = st.checkbox(
-            "Entered attack stats already include Dragon and Marcher buffs",
-            help="Enable this when the attack values you enter already include those buffs, "
-            "such as totals copied from a battle report. Enter the Arena bonuses separately.",
-        )
+        st.caption("Enter Dragon and Marcher troop buffs separately only if they are extra to these totals.")
         left, right = st.columns(2)
         with left:
             profile_type_attack = attack_buff(troop_attack_label, "profile_type_attack")
@@ -70,7 +66,7 @@ with original_stats:
             dragon_attack_base = get_arena_dragon_attack_base(dragon_level)
         left, right = st.columns(2)
         with left:
-            dragon_type_attack = attack_buff(dragon_troop_attack_label, "dragon_type_attack", disabled=report_attack)
+            dragon_type_attack = attack_buff(dragon_troop_attack_label, "dragon_type_attack")
         with right:
             if dragon_attack_mode == "Total attack":
                 dragon_attack = numbers.input(
@@ -98,12 +94,12 @@ with original_stats:
         st.subheader("Marcher Hero Stats Panel")
         left, right = st.columns(2)
         with left:
-            hero_troop_attack = attack_buff("Troop Attack", "hero_troop_attack", disabled=report_attack)
-            hero_type_attack = attack_buff(troop_attack_label, "hero_type_attack", disabled=report_attack)
-            hero_creature_attack = attack_buff("Attack vs Creatures", "hero_creature_attack", disabled=report_attack)
+            hero_troop_attack = attack_buff("Troop Attack", "hero_troop_attack")
+            hero_type_attack = attack_buff(troop_attack_label, "hero_type_attack")
+            hero_creature_attack = attack_buff("Attack vs Creatures", "hero_creature_attack")
         with right:
-            hero_dragon_type_attack = attack_buff(dragon_troop_attack_label, "hero_dragon_type_attack", disabled=report_attack)
-            hero_dragon_troop_attack = attack_buff("Dragon: Troop Attack", "hero_dragon_troop_attack", disabled=report_attack)
+            hero_dragon_type_attack = attack_buff(dragon_troop_attack_label, "hero_dragon_type_attack")
+            hero_dragon_troop_attack = attack_buff("Dragon: Troop Attack", "hero_dragon_troop_attack")
 
 with changes:
     with st.container(border=True):
@@ -138,13 +134,13 @@ if submitted and not numbers.has_errors:
             )
         else:
             changed_dragon_attack = dragon_attack + dragon_change
-        troop_attack_buff = profile_type_attack + profile_creature_attack
-        dragon_troop_attack_buff = 0.0
-        if not report_attack:
-            troop_attack_buff += hero_troop_attack + hero_type_attack + hero_creature_attack
-            dragon_troop_attack_buff = (
-                dragon_type_attack + hero_dragon_type_attack + hero_dragon_troop_attack
-            )
+        troop_attack_buff = (
+            profile_type_attack + profile_creature_attack + hero_troop_attack
+            + hero_type_attack + hero_creature_attack
+        )
+        dragon_troop_attack_buff = (
+            dragon_type_attack + hero_dragon_type_attack + hero_dragon_troop_attack
+        )
         troop_attack = calc_arena_troop_attack(
             troop_type,
             troop_attack_buff,
@@ -164,15 +160,26 @@ if submitted and not numbers.has_errors:
         original_damage = calc_arena_damage(
             troop_type, march_size, troop_attack, dragon_attack, troop_tier=troop_tier
         )
+        changed_march_size = march_size + march_change
         changed_damage = calc_arena_damage(
-            troop_type, march_size + march_change, changed_troop_attack,
+            troop_type, changed_march_size, changed_troop_attack,
             changed_dragon_attack, troop_tier=troop_tier,
         )
     except ValueError as exc:
         st.error(str(exc))
     else:
-        st.metric("Total Troop Attack used", numbers.format(round(troop_attack, 5)))
-        st.metric("Total Dragon Attack used", numbers.format(round(dragon_attack, 2)))
+        st.table([
+            {
+                "Stat used": label,
+                "Original": numbers.format(original),
+                "With changes": numbers.format(changed),
+            }
+            for label, original, changed in (
+                ("March size", march_size, changed_march_size),
+                ("Total Troop Attack", round(troop_attack, 5), round(changed_troop_attack, 5)),
+                ("Total Dragon Attack", round(dragon_attack, 2), round(changed_dragon_attack, 2)),
+            )
+        ])
         st.table([
             {
                 "Arena weakness": label,
